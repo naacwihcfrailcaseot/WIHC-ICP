@@ -1598,16 +1598,28 @@
       "id": "mtgzmwz5jh54ry",
       "name": "C惠儀",
       "admissionDate": "2024-01-17",
-      "icpDate": "2025-12-27",
+      "icpDate": "2026-11-30",
       "cognitive": "Normal",
       "otTraining": "Yes",
       "gerontech": "Yes",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mx2x9l0oql8l4q",
+          "date": "2026-11-30",
+          "previousIcpDate": "2025-12-27",
+          "icpDate": "2026-11-30",
+          "cognitiveTool": "AMT",
+          "cognitiveScore": 8,
+          "mbiScore": 73,
+          "lawtonScore": 28,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:40:12.401Z",
-      "updatedAt": "2026-08-31T08:40:12.401Z"
+      "updatedAt": "2026-11-30T07:03:54.024Z"
     },
     {
       "id": "mtgzo1jt501i5j",
