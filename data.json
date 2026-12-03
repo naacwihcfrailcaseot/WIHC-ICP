@@ -1215,16 +1215,28 @@
       "id": "mtgz9s065f0bhh",
       "name": "Y艷梅",
       "admissionDate": "2021-12-24",
-      "icpDate": "2025-12-11",
+      "icpDate": "2026-12-03",
       "cognitive": "Normal",
       "otTraining": "No",
       "gerontech": "No",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mx745ln59jmuvm",
+          "date": "2026-12-03",
+          "previousIcpDate": "2025-12-11",
+          "icpDate": "2026-12-03",
+          "cognitiveTool": "N/A",
+          "cognitiveScore": null,
+          "mbiScore": 100,
+          "lawtonScore": 50,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:29:59.430Z",
-      "updatedAt": "2026-08-31T08:29:59.430Z"
+      "updatedAt": "2026-12-03T05:27:50.225Z"
     },
     {
       "id": "mtgzb1esaypxmv",
@@ -2322,6 +2334,8 @@
       "otTraining": "Yes",
       "gerontech": "No",
       "status": "active",
+      "dischargedAt": null,
+      "dischargedMonth": null,
       "assessmentHistory": [],
       "createdAt": "2026-12-03T01:25:56.695Z",
       "updatedAt": "2026-12-03T01:25:56.695Z"
