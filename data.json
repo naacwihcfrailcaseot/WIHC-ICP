@@ -1724,16 +1724,28 @@
       "id": "mtgzsdws1n04au",
       "name": "K惠良",
       "admissionDate": "2025-01-06",
-      "icpDate": "2025-12-31",
+      "icpDate": "2026-12-12",
       "cognitive": "Normal",
       "otTraining": "No",
       "gerontech": "No",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mxmycp8c1dsew7",
+          "date": "2026-12-12",
+          "previousIcpDate": "2025-12-31",
+          "icpDate": "2026-12-12",
+          "cognitiveTool": "HKMoCA-5min",
+          "cognitiveScore": 22,
+          "mbiScore": 98,
+          "lawtonScore": 41,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:44:27.628Z",
-      "updatedAt": "2026-08-31T08:44:27.628Z"
+      "updatedAt": "2026-12-14T07:29:42.588Z"
     },
     {
       "id": "mtgzt9llnj3jw5",
