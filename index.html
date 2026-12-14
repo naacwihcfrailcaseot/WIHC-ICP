@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <!-- Refined model v3 (2026-12-11): backward-compatible data.json / localStorage schema. All users should upgrade together; older copies may drop new optional device fields and can overwrite newer sync data. -->
   <title>職業治療 個案資料庫 Case Database</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
@@ -541,6 +543,45 @@
         print-color-adjust: exact !important;
       }
     }
+
+    /* ===== Refined model additions ===== */
+    :focus-visible { outline: 3px solid #90cdf4; outline-offset: 2px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .print-only { display:none; }
+    .insight-card { background:var(--card); border:1px solid var(--border); border-radius:8px; box-shadow:var(--shadow); margin-bottom:0.9rem; overflow:hidden; }
+    .insight-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:0.6rem; padding:0.75rem 0.95rem 0.35rem; }
+    @media (max-width:1100px){ .insight-grid{grid-template-columns:repeat(3,1fr);} }
+    @media (max-width:620px){ .insight-grid{grid-template-columns:repeat(2,1fr);} }
+    .insight { background:#f7faf8; border:1px solid var(--border); border-radius:6px; padding:0.55rem 0.65rem; }
+    .insight .num { font-size:1.25rem; font-weight:700; color:var(--primary); line-height:1.15; }
+    .insight .label { font-size:0.72rem; color:var(--muted); margin-top:0.15rem; }
+    .insight.warn .num{color:var(--warning);} .insight.danger .num{color:var(--danger);}
+    .dq-box { margin:0.45rem 0.95rem 0.85rem; border-radius:6px; padding:0.55rem 0.75rem; font-size:0.8rem; }
+    .dq-box.ok { background:#f0fff4; border:1px solid #9ae6b4; color:#22543d; }
+    .dq-box.warn { background:#fffaf0; border:1px solid #fbd38d; color:#744210; }
+    .dq-box ul { margin:0.25rem 0 0 1.05rem; }
+    .summary-chips { display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.45rem 0; }
+    .summary-chip { background:var(--primary-light); color:var(--primary); border:1px solid var(--border); border-radius:999px; padding:0.16rem 0.55rem; font-size:0.74rem; font-weight:600; }
+    .summary-chip.today { background:#ebf8ff; border-color:#90cdf4; color:#2a4365; }
+    .workload-bar { height:5px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin:0.3rem 0.65rem 0; }
+    .workload-fill { height:100%; background:var(--accent); }
+    .timetable-wrap { margin-top:0.75rem; border-top:1px solid var(--border); padding-top:0.65rem; }
+    .timetable { display:grid; grid-template-columns:repeat(6,minmax(150px,1fr)); gap:0.5rem; overflow-x:auto; padding-bottom:0.25rem; }
+    .tt-day { border:1px solid var(--border); border-radius:6px; background:#fff; min-height:90px; overflow:hidden; }
+    .tt-day.today { border-color:#63b3ed; box-shadow:inset 0 0 0 1px #63b3ed; }
+    .tt-day h4 { font-size:0.78rem; color:var(--primary); background:var(--primary-light); padding:0.35rem 0.5rem; display:flex; justify-content:space-between; }
+    .tt-item { font-size:0.74rem; padding:0.35rem 0.5rem; border-top:1px solid #edf2f7; }
+    .tt-item .tt-time { font-weight:700; color:var(--primary-mid); white-space:nowrap; }
+    .tt-empty { font-size:0.74rem; color:var(--muted); padding:0.45rem 0.5rem; }
+    .chart-denominator { display:block; text-align:center; font-size:0.72rem; color:var(--muted); margin-top:-0.15rem; }
+    .badge-unknown { background:#e9d8fd; color:#44337a; }
+    .badge-maintenance { background:#fed7d7; color:#742a2a; }
+    @media print {
+      .print-only { display:block !important; }
+      .insight-card, .timetable-wrap { break-inside:avoid; box-shadow:none !important; }
+      .gt-form-row, .gt-actions, #bookingConflict { display:none !important; }
+      .timetable { grid-template-columns:repeat(3,1fr); overflow:visible; }
+    }
   </style>
 </head>
 <body class="view-ot">
@@ -587,7 +628,14 @@
       </div>
     </div>
 
-    <div id="alertBox" class="alert-box" style="display:none;"></div>
+    <div id="printSummary" class="print-only" style="margin-bottom:0.7rem;font-size:0.85rem;"></div>
+    <div id="alertBox" class="alert-box" role="alert" style="display:none;"></div>
+
+    <div class="insight-card" aria-label="管理摘要">
+      <div class="card-header"><span>管理摘要 Management Summary</span><span style="font-weight:400;font-size:0.76rem;">期限以 ICP Date + 1 年計算；「須覆核」為期限前 1 個月起</span></div>
+      <div class="insight-grid" id="insightGrid"></div>
+      <div class="dq-box ok" id="dataQualityBox">資料檢查中…</div>
+    </div>
 
     <div class="form-card no-print">
       <div class="card-header">
@@ -654,6 +702,9 @@
           <button type="button" class="btn-secondary btn-sm" onclick="exportCSV()">匯出 CSV</button>
           <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('importFile').click()">匯入 CSV</button>
           <input type="file" id="importFile" accept=".csv" style="display:none;" onchange="importCSV(event)" />
+          <button type="button" class="btn-secondary btn-sm" onclick="exportJSONBackup()" title="包含個案、評估歷史、器材及預約">完整備份 JSON</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('importJsonFile').click()">還原 JSON</button>
+          <input type="file" id="importJsonFile" accept=".json,application/json" style="display:none;" onchange="importJSONBackup(event)" />
         </div>
       </div>
       <div class="card-body">
@@ -663,7 +714,7 @@
             <button type="button" class="filter-btn" data-filter="due">須覆核/過期</button>
             <button type="button" class="filter-btn" data-filter="discharged">已退會</button>
           </div>
-          <select id="filterCognitive">
+          <select id="filterCognitive" aria-label="認知水平篩選">
             <option value="" selected>全部認知水平</option>
             <option value="Normal">Normal</option>
             <option value="MCI">MCI</option>
@@ -673,23 +724,28 @@
           <input type="text" id="searchName" name="caseListSearch" placeholder="搜尋姓名…" style="min-width:120px;"
                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                  value="" data-lpignore="true" data-form-type="other" />
+          <select id="filterOT" aria-label="OT Training 篩選"><option value="">OT：全部</option><option value="Yes">OT：Yes</option><option value="No">OT：No</option></select>
+          <select id="filterGerontech" aria-label="Gerontech 篩選"><option value="">Gerontech：全部</option><option value="Yes">Gerontech：Yes</option><option value="No">Gerontech：No</option></select>
+          <select id="sortCases" aria-label="排序"><option value="default">排序：預設</option><option value="due">覆核期限（近→遠）</option><option value="admission">入會日期（舊→新）</option><option value="name">姓名</option></select>
+          <button type="button" class="btn-secondary btn-sm" onclick="clearCaseFilters()">清除篩選</button>
           <span id="tableDebug" style="font-size:0.72rem;color:#5a6a7a;margin-left:0.25rem;"></span>
         </div>
         <div class="alpha-filters no-print" id="alphaFilters" title="按姓名首字母篩選"></div>
         <div class="table-wrap">
           <table>
+            <caption class="sr-only">個案列表，包含入會日期、ICP 日期、下次覆核期限及狀態</caption>
             <thead>
               <tr>
-                <th>姓名</th>
-                <th>入會日期</th>
-                <th>ICP Date</th>
-                <th>下次覆核期限</th>
-                <th>覆核狀態</th>
-                <th>退會年月</th>
-                <th>認知</th>
-                <th>OT</th>
-                <th>Gerontech</th>
-                <th class="no-print">操作</th>
+                <th scope="col">姓名</th>
+                <th scope="col">入會日期</th>
+                <th scope="col">ICP Date</th>
+                <th scope="col">下次覆核期限</th>
+                <th scope="col">覆核狀態</th>
+                <th scope="col">退會年月</th>
+                <th scope="col">認知</th>
+                <th scope="col">OT</th>
+                <th scope="col">Gerontech</th>
+                <th scope="col" class="no-print">操作</th>
               </tr>
             </thead>
             <tbody id="caseTableBody"></tbody>
@@ -701,15 +757,15 @@
 
     <div class="charts">
       <div class="chart-wrap">
-        <h3>Cognitive Level</h3>
+        <h3>Cognitive Level</h3><span class="chart-denominator" data-chart-denominator></span>
         <div class="chart-canvas-box"><canvas id="chartCognitive"></canvas></div>
       </div>
       <div class="chart-wrap">
-        <h3>OT Training</h3>
+        <h3>OT Training</h3><span class="chart-denominator" data-chart-denominator></span>
         <div class="chart-canvas-box"><canvas id="chartOT"></canvas></div>
       </div>
       <div class="chart-wrap">
-        <h3>使用 Gerontech</h3>
+        <h3>使用 Gerontech</h3><span class="chart-denominator" data-chart-denominator></span>
         <div class="chart-canvas-box"><canvas id="chartGerontech"></canvas></div>
       </div>
     </div>
@@ -717,7 +773,7 @@
     <!-- Gerontech devices & bookings -->
     <div class="list-card gt-section">
       <div class="card-header">
-        <span>Gerontech 器材預約（每件僅一套 · 不可重疊）</span>
+        <span>Gerontech 器材預約（按數量防止重疊）</span><button type="button" class="btn-secondary btn-sm no-print" onclick="exportBookingsCSV()">匯出預約 CSV</button>
       </div>
       <div class="card-body">
         <div class="gt-grid">
@@ -738,6 +794,14 @@
                   <div class="form-group fg-note">
                     <label for="deviceNote">備註</label>
                     <input type="text" id="deviceNote" placeholder="選填" />
+                  </div>
+                  <div class="form-group" style="flex:0 1 70px;">
+                    <label for="deviceQuantity">數量 *</label>
+                    <input type="number" id="deviceQuantity" min="1" max="99" step="1" value="1" required />
+                  </div>
+                  <div class="form-group fg-select">
+                    <label for="deviceStatus">狀態</label>
+                    <select id="deviceStatus"><option value="available">可用</option><option value="maintenance">維修／停用</option></select>
                   </div>
                   <div class="form-group" style="flex:0 0 auto;">
                     <label>&nbsp;</label>
@@ -819,12 +883,21 @@
                 </select>
                 <button type="button" class="btn-secondary btn-sm" id="btnClearBookingFilter">顯示全部</button>
               </div>
+              <div id="bookingSummary" class="summary-chips" aria-live="polite"></div>
               <ul class="gt-list" id="bookingList"></ul>
               <div id="bookingEmpty" class="empty" style="display:none;padding:0.8rem;">暫無預約紀錄</div>
             </div>
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="list-card timetable-wrap" style="padding:0 0.95rem 0.95rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.5rem;">
+        <strong style="color:var(--primary);font-size:0.9rem;">每週器材時間表（星期一至六）</strong>
+        <span style="font-size:0.74rem;color:var(--muted);">顯示固定預約時段；實際出席／耗材用量須另行記錄</span>
+      </div>
+      <div class="timetable" id="weeklyTimetable"></div>
     </div>
 
     <div class="review-schedule">
@@ -837,6 +910,7 @@
         </div>
       </div>
       <div class="card-body">
+        <div id="reviewForecast" class="summary-chips"></div>
         <div id="reviewByMonth" class="month-grid"></div>
         <div id="reviewByMonthEmpty" class="schedule-empty" style="display:none;">暫無在籍個案的覆核安排</div>
       </div>
@@ -844,7 +918,7 @@
   </div>
 
   <div class="modal-overlay" id="modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <h3 id="modalTitle">確認</h3>
       <p id="modalMsg"></p>
       <div class="btn-row">
@@ -855,7 +929,7 @@
   </div>
 
   <div class="modal-overlay" id="reviewModal">
-    <div class="modal wide">
+    <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle">
       <h3 id="reviewModalTitle">ICP 覆核及評估</h3>
       <p id="reviewModalHint" style="font-size:0.82rem;color:var(--muted);margin-bottom:0.6rem;"></p>
       <form class="review-form" id="reviewForm" autocomplete="off" onsubmit="return false;">
@@ -914,15 +988,19 @@
   </div>
 
   <div class="modal-overlay" id="configModal">
-    <div class="modal">
-      <h3>GitHub Token 設定</h3>
-      <p>只需填入 Personal Access Token。其餘連線資料已固定，無需更改。</p>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
+      <h3 id="configModalTitle">GitHub Token 設定</h3>
+      <p>只需填入 Personal Access Token。其餘連線資料已固定。首次連接前請先匯出完整備份 JSON，因為載入雲端版本會取代此瀏覽器目前顯示的資料。</p>
       <div class="form-grid">
         <div class="form-group">
-          <label>Personal Access Token *</label>
-          <input type="password" id="cfgToken" placeholder="github_pat_… 或 ghp_…" autocomplete="off" />
-          <div class="hint">Fine-grained：Contents Read &amp; Write（限本 repo）。經典 token：勾選 repo。</div>
-          <div class="danger-hint">⚠ Token 只存在此瀏覽器，請勿分享此電腦。</div>
+          <label for="cfgToken">Personal Access Token *</label>
+          <input type="password" id="cfgToken" placeholder="github_pat_… 或 ghp_…" autocomplete="new-password" />
+          <label style="display:flex;gap:0.4rem;align-items:flex-start;font-weight:400;margin-top:0.45rem;">
+            <input type="checkbox" id="cfgSessionOnly" style="width:auto;margin-top:0.15rem;" />
+            <span>只保留至關閉瀏覽器（共用電腦建議勾選）</span>
+          </label>
+          <div class="hint">Fine-grained：只限本 repo、Contents Read &amp; Write，並設定到期日。切勿使用可存取其他 repo 的經典 token。</div>
+          <div class="danger-hint">⚠ 個案姓名及健康評估屬敏感資料：repo 必須為 private、只授權有需要同事，並按機構私隱／保留政策定期檢視權限。</div>
         </div>
       </div>
       <div class="btn-row">
@@ -933,7 +1011,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     // ============================================================
@@ -946,6 +1024,8 @@
     // ============================================================
 
     const MAX_CASELOAD = 72;
+    const REVIEW_INTERVAL_MONTHS = 12; // yearly ICP review
+    const DUE_WINDOW_MONTHS = 1;       // flag as due from 1 month before deadline
     const LOCAL_KEY = 'ot_case_db_v2';
     const TOKEN_KEY = 'ot_case_db_gh_token';
 
@@ -959,6 +1039,9 @@
     let fileSha = null;
     let saving = false;
     let pullInFlight = false;
+    let pendingSync = false;
+    let pendingSyncMessage = '';
+    let lastSyncedAt = null;
 
     const COLORS = {
       cognitive: ['#2C7A7B', '#D69E2E', '#DD6B20', '#C53030'],
@@ -970,14 +1053,20 @@
     var COG_TOOLS = ['HKMoCA-5min', 'HKMoCA-full', 'HKBC', 'AMT', 'CDR', 'N/A', 'other'];
 
 
-    function getToken() { return (localStorage.getItem(TOKEN_KEY) || '').trim(); }
-    function setToken(t) {
-      if (t) localStorage.setItem(TOKEN_KEY, t);
-      else localStorage.removeItem(TOKEN_KEY);
+    function getToken() {
+      return (sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '').trim();
+    }
+    function setToken(t, sessionOnly) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      if (!t) return;
+      if (sessionOnly) sessionStorage.setItem(TOKEN_KEY, t);
+      else localStorage.setItem(TOKEN_KEY, t);
     }
 
     function openConfig() {
       document.getElementById('cfgToken').value = getToken();
+      document.getElementById('cfgSessionOnly').checked = !!sessionStorage.getItem(TOKEN_KEY);
       document.getElementById('configModal').classList.add('show');
     }
     function closeConfig() { document.getElementById('configModal').classList.remove('show'); }
@@ -996,7 +1085,7 @@
         toast('請先在 HTML 內設定 GH_OWNER（你的 GitHub 用戶名）');
         return;
       }
-      setToken(token);
+      setToken(token, document.getElementById('cfgSessionOnly').checked);
       closeConfig();
       toast('Token 已儲存，正在連接…');
       await pullFromGitHub();
@@ -1022,14 +1111,18 @@
 
     function normalizeCases(arr) {
       if (!Array.isArray(arr)) return [];
+      var seenIds = {};
       return arr.map(function (c) {
         if (!c || typeof c !== 'object') return null;
         var status = c.status === 'discharged' ? 'discharged' : 'active';
         var dMonth = c.dischargedMonth || '';
         if (!dMonth && c.dischargedAt) dMonth = String(c.dischargedAt).slice(0, 7);
         if (status !== 'discharged') dMonth = '';
+        var cid = c.id || uid();
+        if (seenIds[cid]) cid = uid();
+        seenIds[cid] = true;
         return {
-          id: c.id || uid(),
+          id: cid,
           name: String(c.name || '').trim(),
           admissionDate: c.admissionDate || '',
           icpDate: c.icpDate || c.admissionDate || '',
@@ -1058,14 +1151,17 @@
         var scoreVal = null;
         if (tool !== 'N/A' && score !== undefined && score !== null && score !== '') {
           scoreVal = Number(score);
+          if (!isFinite(scoreVal)) scoreVal = null;
         }
         var mbiVal = null;
         if (a.mbiScore !== undefined && a.mbiScore !== null && a.mbiScore !== '') {
           mbiVal = Number(a.mbiScore);
+          if (!isFinite(mbiVal)) mbiVal = null;
         }
         var lawtonVal = null;
         if (a.lawtonScore !== undefined && a.lawtonScore !== null && a.lawtonScore !== '') {
           lawtonVal = Number(a.lawtonScore);
+          if (!isFinite(lawtonVal)) lawtonVal = null;
         }
         return {
           id: a.id || uid(),
@@ -1092,7 +1188,7 @@
     }
 
     function formatScoreCell(v) {
-      return (v === null || v === undefined || v === '') ? '—' : v;
+      return (v === null || v === undefined || v === '') ? '—' : escapeHtml(v);
     }
 
     function isPresetCogTool(tool) {
@@ -1134,6 +1230,8 @@
 
     function buildDocument() {
       return {
+        schemaVersion: 3,
+        updatedAt: new Date().toISOString(),
         cases: cases,
         devices: devices,
         bookings: bookings
@@ -1142,14 +1240,23 @@
 
     function normalizeDevices(arr) {
       if (!Array.isArray(arr)) return [];
+      var seen = {};
       return arr.map(function (d) {
         if (!d || typeof d !== 'object') return null;
         var name = String(d.name || '').trim();
         if (!name) return null;
+        var id = d.id || uid();
+        if (seen[id]) id = uid();
+        seen[id] = true;
+        var qty = parseInt(d.quantity, 10);
+        if (!isFinite(qty) || qty < 1) qty = 1;
+        if (qty > 99) qty = 99;
         return {
-          id: d.id || uid(),
+          id: id,
           name: name,
-          note: String(d.note || '').trim()
+          note: String(d.note || '').trim(),
+          quantity: qty,
+          status: d.status === 'maintenance' ? 'maintenance' : 'available'
         };
       }).filter(Boolean);
     }
@@ -1173,7 +1280,14 @@
     }
 
     function saveLocal() {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(buildDocument()));
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(buildDocument()));
+        return true;
+      } catch (e) {
+        console.error(e);
+        toast('本機儲存失敗（瀏覽器空間不足或被封鎖），請先匯出完整備份 JSON');
+        return false;
+      }
     }
 
     async function pullFromGitHub() {
@@ -1185,6 +1299,7 @@
         return;
       }
       if (pullInFlight) return;
+      if (saving) { toast('正在儲存，請稍候再重新同步'); return; }
       pullInFlight = true;
       updateSyncUI('syncing', '同步中…');
       try {
@@ -1225,7 +1340,7 @@
         devices = remoteDevices;
         bookings = remoteBookings;
         saveLocal();
-        updateSyncUI('ok', '已同步 · ' + new Date().toLocaleTimeString('zh-HK'));
+        lastSyncedAt = new Date(); updateSyncUI('ok', '已同步 · ' + lastSyncedAt.toLocaleTimeString('zh-HK'));
         refreshAll();
         toast('已從 GitHub 載入 ' + cases.length + ' 筆個案');
       } catch (e) {
@@ -1245,28 +1360,51 @@
         saveLocal();
         return true;
       }
-      if (saving) return false;
+      if (saving) {
+        // Queue one follow-up push so edits made during a save are not stranded locally.
+        pendingSync = true;
+        pendingSyncMessage = message || pendingSyncMessage || '更新 ICP 資料';
+        saveLocal();
+        return false;
+      }
       saving = true;
       updateSyncUI('syncing', '儲存中…');
       try {
         var getUrl = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_PATH + '?ref=' + encodeURIComponent(GH_BRANCH);
-        var getRes = await fetch(getUrl, { headers: ghHeaders(token) });
+        var getRes = await fetch(getUrl, { headers: ghHeaders(token), cache: 'no-store' });
+        var remoteSha = null;
         if (getRes.ok) {
           var meta = await getRes.json();
-          fileSha = meta.sha;
-        } else if (getRes.status === 404) {
-          fileSha = null;
-        } else {
-          throw new Error('無法取得檔案狀態');
+          remoteSha = meta.sha || null;
+        } else if (getRes.status !== 404) {
+          throw new Error('無法取得檔案狀態（HTTP ' + getRes.status + '）');
+        }
+        // Conflict guard: never fetch the newest sha and blindly overwrite a
+        // colleague's change. If the remote moved since our last pull/push,
+        // stop, keep the local copy, and ask the user to refresh and re-apply.
+        if (remoteSha && fileSha && remoteSha !== fileSha) {
+          pendingSync = false; pendingSyncMessage = '';
+          saveLocal();
+          updateSyncUI('err', '同步衝突');
+          toast('⚠ 同事已更新雲端資料，本次未有覆寫。請先匯出完整備份 JSON，再按「重新同步」載入最新版本後重新輸入本次修改。');
+          return false;
+        }
+        if (remoteSha && !fileSha && cases.length) {
+          // First connection on this browser: pull first rather than overwrite.
+          pendingSync = false; pendingSyncMessage = '';
+          saveLocal();
+          updateSyncUI('err', '需要先同步');
+          toast('⚠ 雲端已有資料。為免覆寫，請先按「重新同步」載入雲端版本。');
+          return false;
         }
 
         var content = encodeBase64Utf8(JSON.stringify(buildDocument(), null, 2));
         var body = {
-          message: message || ('更新個案 ' + new Date().toISOString()),
+          message: message || '更新 ICP 資料',
           content: content,
           branch: GH_BRANCH
         };
-        if (fileSha) body.sha = fileSha;
+        if (remoteSha) body.sha = remoteSha;
 
         var putUrl = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_PATH;
         var putRes = await fetch(putUrl, {
@@ -1276,12 +1414,16 @@
         });
         if (!putRes.ok) {
           var err2 = await putRes.json().catch(function () { return {}; });
+          if (putRes.status === 409 || putRes.status === 422) {
+            throw new Error('雲端版本已變更（同步衝突），本次未有覆寫；請備份後重新同步');
+          }
           throw new Error(err2.message || ('HTTP ' + putRes.status));
         }
         var result = await putRes.json();
         fileSha = result.content && result.content.sha;
         saveLocal();
-        updateSyncUI('ok', '已同步 · ' + new Date().toLocaleTimeString('zh-HK'));
+        lastSyncedAt = new Date();
+        updateSyncUI('ok', '已同步 · ' + lastSyncedAt.toLocaleTimeString('zh-HK'));
         return true;
       } catch (e) {
         console.error(e);
@@ -1291,6 +1433,13 @@
         return false;
       } finally {
         saving = false;
+        if (pendingSync) {
+          pendingSync = false;
+          var msg = pendingSyncMessage;
+          pendingSyncMessage = '';
+          // Fire-and-forget follow-up; it re-checks the remote sha itself.
+          setTimeout(function () { pushToGitHub(msg); }, 50);
+        }
       }
     }
 
@@ -1300,71 +1449,96 @@
     }
 
     async function manualRefresh() {
-      loadLocal();
-      refreshAll();
-      if (getToken()) await pullFromGitHub();
-      else toast('已重新載入本機資料');
+      if (getToken()) {
+        if (!confirm('重新同步會以雲端版本取代此瀏覽器目前顯示的資料。若有未同步修改，請先取消並匯出完整備份 JSON。確定繼續？')) return;
+        await pullFromGitHub();
+      } else {
+        loadLocal();
+        refreshAll();
+        toast('已重新載入本機資料');
+      }
     }
 
     function uid() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     }
     function parseDate(s) {
-      if (!s) return null;
-      var d = new Date(s + 'T00:00:00');
-      return isNaN(d.getTime()) ? null : d;
+      if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return null;
+      var parts = String(s).split('-');
+      var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
+      var dt = new Date(y, m - 1, d);
+      // Reject rollover dates such as 2026-02-31 instead of silently moving them.
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return dt;
+    }
+    function isValidDateStr(s) { return !!parseDate(s); }
+    function formatLocalISO(d) {
+      if (!d || isNaN(d.getTime())) return '';
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function todayLocalISO() { return formatLocalISO(new Date()); }
+    function todayLocal() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+    function daysBetween(fromDate, toDate) {
+      return Math.round((toDate.getTime() - fromDate.getTime()) / 86400000);
+    }
+    function daysUntilDue(c) {
+      if (!c || !isActive(c)) return null;
+      var due = parseDate(nextReviewDue(c.icpDate));
+      return due ? daysBetween(todayLocal(), due) : null;
     }
     function formatDate(s) {
       if (!s) return '—';
       var d = parseDate(s);
-      if (!d) return s;
+      if (!d) return String(s) + '（日期有誤）';
       return d.toLocaleDateString('zh-HK', { year: 'numeric', month: '2-digit', day: '2-digit' });
     }
-        function formatDischargeMonth(ym) {
+    function formatDischargeMonth(ym) {
       if (!ym) return '—';
       var s = String(ym).slice(0, 7);
       var parts = s.split('-');
-      if (parts.length < 2) return s;
+      if (parts.length < 2 || !/^\d{4}$/.test(parts[0]) || Number(parts[1]) < 1 || Number(parts[1]) > 12) return s + '（有誤）';
       return parts[0] + '年' + parseInt(parts[1], 10) + '月';
     }
-
-function addYears(dateStr, years) {
+    function addMonthsClamped(dateStr, months) {
       var d = parseDate(dateStr);
       if (!d) return '';
-      d.setFullYear(d.getFullYear() + years);
-      return d.toISOString().slice(0, 10);
-    }
-    function addMonths(dateStr, months) {
-      var d = parseDate(dateStr);
-      if (!d) return '';
+      var day = d.getDate();
+      d.setDate(1);
       d.setMonth(d.getMonth() + months);
-      return d.toISOString().slice(0, 10);
+      var lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, lastDay));
+      return formatLocalISO(d);
     }
-    function nextReviewDue(icpDate) { return addYears(icpDate, 1); }
+    function addYears(dateStr, years) { return addMonthsClamped(dateStr, years * 12); }
+    function addMonths(dateStr, months) { return addMonthsClamped(dateStr, months); }
+    function nextReviewDue(icpDate) { return addMonths(icpDate, REVIEW_INTERVAL_MONTHS); }
     function getReviewStatus(c) {
       if (!isActive(c)) return 'discharged';
-      var icp = c.icpDate;
-      if (!icp) return 'ok';
-      var due = nextReviewDue(icp);
-      var windowStart = addMonths(due, -1);
-      var today = new Date();
-      today.setHours(0, 0, 0, 0);
+      if (!c.icpDate || !isValidDateStr(c.icpDate)) return 'unknown';
+      var due = nextReviewDue(c.icpDate);
+      var windowStart = addMonths(due, -DUE_WINDOW_MONTHS);
+      var today = todayLocal();
       var dueD = parseDate(due);
       var winD = parseDate(windowStart);
-      if (!dueD || !winD) return 'ok';
+      if (!dueD || !winD) return 'unknown';
       if (today > dueD) return 'overdue';
       if (today >= winD) return 'due';
       return 'ok';
     }
-    function statusLabel(s) {
-      if (s === 'overdue') return '<span class="badge badge-overdue">已過期</span>';
-      if (s === 'due') return '<span class="badge badge-due">須覆核</span>';
+    function statusLabel(s, c) {
+      var days = c ? daysUntilDue(c) : null;
+      var suffix = '';
+      if (days !== null && (s === 'due' || s === 'ok')) suffix = ' · 尚餘 ' + days + ' 日';
+      if (days !== null && s === 'overdue') suffix = ' · 逾期 ' + Math.abs(days) + ' 日';
+      if (s === 'overdue') return '<span class="badge badge-overdue">已過期' + suffix + '</span>';
+      if (s === 'due') return '<span class="badge badge-due">須覆核' + suffix + '</span>';
       if (s === 'discharged') return '<span class="badge badge-discharged">已退會</span>';
-      return '<span class="badge badge-ok">正常</span>';
+      if (s === 'unknown') return '<span class="badge badge-unknown">ICP 日期有誤</span>';
+      return '<span class="badge badge-ok">正常' + suffix + '</span>';
     }
     function cogBadge(level) {
       var map = { 'Normal': 'badge-normal', 'MCI': 'badge-mci', 'Major NCD': 'badge-major', 'Dementia': 'badge-dementia' };
-      return '<span class="badge ' + (map[level] || '') + '">' + (level || '—') + '</span>';
+      return '<span class="badge ' + (map[level] || 'badge-unknown') + '">' + escapeHtml(level || '—') + '</span>';
     }
     function ynBadge(v) {
       return v === 'Yes' ? '<span class="badge badge-yes">Yes</span>' : '<span class="badge badge-no">No</span>';
@@ -1377,9 +1551,10 @@ function addYears(dateStr, years) {
       toast._t = setTimeout(function () { el.classList.remove('show'); }, 3000);
     }
     function escapeHtml(s) {
-      return String(s)
+      return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function resetForm() {
@@ -1414,6 +1589,21 @@ function addYears(dateStr, years) {
         toast('請填寫所有必填欄位');
         return;
       }
+      if (!isValidDateStr(admissionDate) || !isValidDateStr(icpDate)) {
+        toast('入會日期或 ICP Date 格式有誤，請檢查');
+        return;
+      }
+      if (admissionDate > todayLocalISO() || icpDate > todayLocalISO()) {
+        toast('入會日期及 ICP Date 不可填寫未來日期（ICP Date 應為已完成評估日期）');
+        return;
+      }
+      var exactDup = cases.find(function (c) {
+        return c.id !== editId && c.name.trim().toLowerCase() === name.toLowerCase() && c.admissionDate === admissionDate;
+      });
+      if (exactDup) {
+        toast('已有相同姓名及入會日期的個案，請先搜尋確認，避免重複建立');
+        return;
+      }
       if (editId) {
         var idx = cases.findIndex(function (c) { return c.id === editId; });
         if (idx === -1) return;
@@ -1421,6 +1611,10 @@ function addYears(dateStr, years) {
         var dMonth = document.getElementById('dischargeMonth').value || '';
         if (isDisc && !dMonth) {
           toast('退會個案請填寫退會年月');
+          return;
+        }
+        if (isDisc && (dMonth > todayLocalISO().slice(0, 7) || dMonth < admissionDate.slice(0, 7))) {
+          toast('退會年月不可在未來，亦不可早於入會年月');
           return;
         }
         cases[idx] = Object.assign({}, cases[idx], {
@@ -1431,7 +1625,7 @@ function addYears(dateStr, years) {
           dischargedAt: isDisc ? (dMonth + '-01') : null,
           updatedAt: new Date().toISOString()
         });
-        await persist('更新個案: ' + name);
+        await persist('更新 ICP 資料');
         toast('個案已更新');
       } else {
         if (cases.filter(isActive).length >= MAX_CASELOAD) {
@@ -1442,11 +1636,13 @@ function addYears(dateStr, years) {
           id: uid(), name: name, admissionDate: admissionDate, icpDate: icpDate,
           cognitive: cognitive, otTraining: otTraining, gerontech: gerontech,
           status: 'active',
+          dischargedAt: null,
+          dischargedMonth: null,
           assessmentHistory: [],
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         });
-        await persist('新增個案: ' + name);
+        await persist('更新 ICP 資料');
         toast('個案已新增');
       }
       resetForm();
@@ -1488,7 +1684,7 @@ function addYears(dateStr, years) {
     function openAssessmentModal(caseId, assessId) {
       var c = cases.find(function (x) { return x.id === caseId; });
       if (!c) return;
-      var today = new Date().toISOString().slice(0, 10);
+      var today = todayLocalISO();
       document.getElementById('reviewCaseId').value = c.id;
       document.getElementById('reviewAssessId').value = assessId || '';
 
@@ -1568,6 +1764,13 @@ function addYears(dateStr, years) {
           : '請選擇認知評估工具');
         return;
       }
+      if (!isValidDateStr(date)) { toast('評估日期格式有誤'); return; }
+      if (date > todayLocalISO()) { toast('評估日期不可填寫未來日期'); return; }
+      if (date < (c.admissionDate || '')) {
+        if (!confirm('評估日期早於入會日期，確定這是正確的補登紀錄？')) return;
+      }
+      var scoreError = validateScores(toolName, cogScore, mbi, lawton);
+      if (scoreError) { toast(scoreError); return; }
       if (toolName === 'N/A') cogScore = null;
       if (!Array.isArray(c.assessmentHistory)) c.assessmentHistory = [];
 
@@ -1588,7 +1791,7 @@ function addYears(dateStr, years) {
         };
         c.assessmentHistory = normalizeAssessments(c.assessmentHistory);
         c.updatedAt = new Date().toISOString();
-        await persist('更新評估紀錄: ' + c.name);
+        await persist('更新 ICP 資料');
         closeReviewModal();
         expandedCaseId = c.id;
         refreshAll();
@@ -1616,7 +1819,7 @@ function addYears(dateStr, years) {
         c.icpDate = date;
       }
       c.updatedAt = new Date().toISOString();
-      await persist(shouldUpdateIcp ? ('覆核個案: ' + c.name) : ('新增過往評估: ' + c.name));
+      await persist(shouldUpdateIcp ? '記錄 ICP 覆核' : '新增過往評估紀錄');
       closeReviewModal();
       expandedCaseId = c.id;
       refreshAll();
@@ -1632,9 +1835,12 @@ function addYears(dateStr, years) {
     function askDelete(id) {
       var c = cases.find(function (x) { return x.id === id; });
       if (!c) return;
-      openModal('永久刪除', '確定永久刪除「' + c.name + '」？此操作無法復原。', async function () {
+      var relatedBookings = bookings.filter(function (b) { return b.caseId === id; }).length;
+      openModal('永久刪除', '確定永久刪除「' + c.name + '」？此操作無法復原。' +
+        (relatedBookings ? '\n將同時刪除 ' + relatedBookings + ' 筆器材預約。' : ''), async function () {
         cases = cases.filter(function (x) { return x.id !== id; });
-        await persist('刪除個案: ' + c.name);
+        bookings = bookings.filter(function (b) { return b.caseId !== id; });
+        await persist('更新 ICP 資料');
         refreshAll();
         toast('個案已刪除');
       }, true);
@@ -1649,12 +1855,15 @@ function addYears(dateStr, years) {
       }
       var now = new Date();
       var defaultYM = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-      openModal('確認退會', '確定將「' + c.name + '」標記為已退會？\n退會年月先設為 ' + formatDischargeMonth(defaultYM) + '（可於編輯修改）。\n退會後不會出現在「全部（在籍）」列表。', async function () {
+      var relatedBookings = bookings.filter(function (b) { return b.caseId === id; }).length;
+      openModal('確認退會', '確定將「' + c.name + '」標記為已退會？\n退會年月先設為 ' + formatDischargeMonth(defaultYM) + '（可於編輯修改）。\n退會後不會出現在「全部（在籍）」列表。' +
+        (relatedBookings ? '\n將同時取消 ' + relatedBookings + ' 筆固定器材預約，釋放時段。' : ''), async function () {
+        bookings = bookings.filter(function (b) { return b.caseId !== id; });
         c.status = 'discharged';
         c.dischargedMonth = defaultYM;
         c.dischargedAt = defaultYM + '-01';
         c.updatedAt = new Date().toISOString();
-        await persist('退會: ' + c.name);
+        await persist('更新 ICP 資料');
         refreshAll();
         toast('「' + c.name + '」已退會（' + formatDischargeMonth(defaultYM) + '）');
       });
@@ -1673,7 +1882,7 @@ function addYears(dateStr, years) {
         c.dischargedAt = null;
         c.dischargedMonth = null;
         c.updatedAt = new Date().toISOString();
-        await persist('重新入會: ' + c.name);
+        await persist('更新 ICP 資料');
         refreshAll();
         toast('「' + c.name + '」已重新入會');
       });
@@ -1691,17 +1900,27 @@ function addYears(dateStr, years) {
       pendingAction = null;
     }
     document.getElementById('modalConfirm').addEventListener('click', async function () {
-      if (pendingAction) await pendingAction();
-      closeModal();
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        if (pendingAction) await pendingAction();
+        closeModal();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     function refreshAll() {
       renderStats();
       renderAlerts();
+      renderInsights();
       renderTable();
       renderCharts();
       renderReviewByMonth();
       renderGerontech();
+      renderWeeklyTimetable();
+      renderPrintSummary();
     }
 
     function renderStats() {
@@ -1749,14 +1968,14 @@ function addYears(dateStr, years) {
       if (overdueList.length) {
         html += '<strong>⚠ 已過期未覆核（' + overdueList.length + '）</strong><ul>';
         overdueList.forEach(function (c) {
-          html += '<li>' + escapeHtml(c.name) + ' — 期限：' + formatDate(nextReviewDue(c.icpDate)) + '</li>';
+          html += '<li>' + escapeHtml(c.name) + ' — 期限：' + formatDate(nextReviewDue(c.icpDate)) + '（逾期 ' + Math.abs(daysUntilDue(c)) + ' 日）</li>';
         });
         html += '</ul>';
       }
       if (dueList.length) {
         html += '<strong style="display:block;margin-top:0.35rem;">📋 一個月內須覆核（' + dueList.length + '）</strong><ul>';
         dueList.forEach(function (c) {
-          html += '<li>' + escapeHtml(c.name) + ' — 期限：' + formatDate(nextReviewDue(c.icpDate)) + '</li>';
+          html += '<li>' + escapeHtml(c.name) + ' — 期限：' + formatDate(nextReviewDue(c.icpDate)) + '（尚餘 ' + daysUntilDue(c) + ' 日）</li>';
         });
         html += '</ul>';
       }
@@ -1843,6 +2062,9 @@ function addYears(dateStr, years) {
     function renderTable() {
       try {
         var cogFilter = '';
+        var otFilter = (document.getElementById('filterOT') || {}).value || '';
+        var gerFilter = (document.getElementById('filterGerontech') || {}).value || '';
+        var sortMode = (document.getElementById('sortCases') || {}).value || 'default';
         var search = '';
         try {
           var fc = document.getElementById('filterCognitive');
@@ -1889,6 +2111,8 @@ function addYears(dateStr, years) {
         if (cogFilter) {
           list = list.filter(function (c) { return c && c.cognitive === cogFilter; });
         }
+        if (otFilter) list = list.filter(function (c) { return c && c.otTraining === otFilter; });
+        if (gerFilter) list = list.filter(function (c) { return c && c.gerontech === gerFilter; });
         if (search) {
           list = list.filter(function (c) {
             return c && (c.name || '').toLowerCase().indexOf(search) !== -1;
@@ -1901,7 +2125,17 @@ function addYears(dateStr, years) {
           });
         }
 
-        if (statusFilter === 'due') {
+        if (sortMode === 'due') {
+          list = sortByReviewDueAsc(list);
+        } else if (sortMode === 'name') {
+          list.sort(function (a, b) { return ((a && a.name) || '').localeCompare((b && b.name) || '', 'zh-HK'); });
+        } else if (sortMode === 'admission') {
+          list.sort(function (a, b) {
+            var da = (a && a.admissionDate) || '9999-12-31';
+            var db = (b && b.admissionDate) || '9999-12-31';
+            return da !== db ? (da < db ? -1 : 1) : ((a && a.name) || '').localeCompare((b && b.name) || '', 'zh-HK');
+          });
+        } else if (statusFilter === 'due') {
           list = sortByReviewDueAsc(list);
         } else if (statusFilter === 'discharged') {
           list.sort(function (a, b) {
@@ -1925,8 +2159,7 @@ function addYears(dateStr, years) {
         var dbg = document.getElementById('tableDebug');
         if (countEl) countEl.textContent = '（' + list.length + '）';
         if (dbg) {
-          dbg.textContent = '資料庫: ' + totalAll + ' · 在籍: ' + totalActive + ' · 顯示: ' + list.length +
-            ' · 篩選: ' + statusFilter + (currentLetterFilter ? (' · 字母: ' + currentLetterFilter) : '');
+          dbg.textContent = '顯示 ' + list.length + ' / 在籍 ' + totalActive + '（全部紀錄 ' + totalAll + '）';
         }
         if (!tbody) return;
 
@@ -1955,7 +2188,7 @@ function addYears(dateStr, years) {
             '<td>' + formatDate(c.admissionDate) + '</td>' +
             '<td>' + formatDate(c.icpDate) + '</td>' +
             '<td>' + (isActive(c) ? formatDate(due) : '—') + '</td>' +
-            '<td>' + statusLabel(status) + '</td>' +
+            '<td>' + statusLabel(status, c) + '</td>' +
             '<td>' + (isActive(c) ? '—' : formatDischargeMonth(dMonthShow)) + '</td>' +
             '<td>' + cogBadge(c.cognitive) + '</td>' +
             '<td>' + ynBadge(c.otTraining) + '</td>' +
@@ -1963,11 +2196,11 @@ function addYears(dateStr, years) {
             '<td class="no-print" style="white-space:nowrap;">' +
               (isActive(c)
                 ? '<button type="button" class="btn-success btn-sm" data-act="review" data-id="' + escapeHtml(cid) + '">覆核</button> ' +
-                  '<button type="button" class="btn-primary btn-sm" data-act="detail" data-id="' + escapeHtml(cid) + '">評估詳情</button> ' +
+                  '<button type="button" class="btn-primary btn-sm" data-act="detail" aria-expanded="' + (isOpen ? 'true' : 'false') + '" data-id="' + escapeHtml(cid) + '">評估詳情</button> ' +
                   '<button type="button" class="btn-secondary btn-sm" data-act="edit" data-id="' + escapeHtml(cid) + '">編輯</button> ' +
                   '<button type="button" class="btn-warning btn-sm" data-act="withdraw" data-id="' + escapeHtml(cid) + '">退會</button> ' +
                   '<button type="button" class="btn-danger btn-sm" data-act="delete" data-id="' + escapeHtml(cid) + '">刪除</button>'
-                : '<button type="button" class="btn-primary btn-sm" data-act="detail" data-id="' + escapeHtml(cid) + '">評估詳情</button> ' +
+                : '<button type="button" class="btn-primary btn-sm" data-act="detail" aria-expanded="' + (isOpen ? 'true' : 'false') + '" data-id="' + escapeHtml(cid) + '">評估詳情</button> ' +
                   '<button type="button" class="btn-primary btn-sm" data-act="reactivate" data-id="' + escapeHtml(cid) + '">重新入會</button> ' +
                   '<button type="button" class="btn-secondary btn-sm" data-act="edit" data-id="' + escapeHtml(cid) + '">編輯</button> ' +
                   '<button type="button" class="btn-danger btn-sm" data-act="delete" data-id="' + escapeHtml(cid) + '">刪除</button>'
@@ -2066,16 +2299,16 @@ function addYears(dateStr, years) {
       if (hist.length) {
         if (hasMbi) {
           chartHtml += '<div class="detail-chart-box"><h5>MBI（ADL）趨勢</h5><div class="chart-h"><canvas id="chart-mbi-' +
-            escapeHtml(c.id) + '"></canvas></div></div>';
+            safeDomId(c.id) + '"></canvas></div></div>';
         }
         if (hasLawton) {
           chartHtml += '<div class="detail-chart-box"><h5>Lawton（IADL）趨勢</h5><div class="chart-h"><canvas id="chart-lawton-' +
-            escapeHtml(c.id) + '"></canvas></div></div>';
+            safeDomId(c.id) + '"></canvas></div></div>';
         }
         toolsUsed.forEach(function (tool) {
           var safe = String(tool).replace(/[^a-zA-Z0-9_-]/g, '_');
           chartHtml += '<div class="detail-chart-box"><h5>認知分數趨勢 — ' + escapeHtml(tool) +
-            '</h5><div class="chart-h"><canvas id="chart-cog-' + escapeHtml(c.id) + '-' + safe +
+            '</h5><div class="chart-h"><canvas id="chart-cog-' + safeDomId(c.id) + '-' + safe +
             '"></canvas></div></div>';
         });
       }
@@ -2088,12 +2321,13 @@ function addYears(dateStr, years) {
     }
 
     function renderDetailCharts(c) {
+      if (typeof Chart === 'undefined') return;
       var hist = normalizeAssessments(c.assessmentHistory || []);
       if (!hist.length) return;
 
       // MBI chart (only dates with MBI score)
       var mbiPts = hist.filter(function (a) { return a.mbiScore !== null && a.mbiScore !== undefined; });
-      var mbiCanvas = document.getElementById('chart-mbi-' + c.id);
+      var mbiCanvas = document.getElementById('chart-mbi-' + safeDomId(c.id));
       if (mbiCanvas && mbiPts.length) {
         detailCharts['mbi-' + c.id] = new Chart(mbiCanvas, {
           type: 'line',
@@ -2109,13 +2343,13 @@ function addYears(dateStr, years) {
               pointRadius: 3
             }]
           },
-          options: lineChartOptions('MBI')
+          options: lineChartOptions('MBI', 0, 100)
         });
       }
 
       // Lawton (IADL) chart
       var lawtonPts = hist.filter(function (a) { return a.lawtonScore !== null && a.lawtonScore !== undefined; });
-      var lawtonCanvas = document.getElementById('chart-lawton-' + c.id);
+      var lawtonCanvas = document.getElementById('chart-lawton-' + safeDomId(c.id));
       if (lawtonCanvas && lawtonPts.length) {
         detailCharts['lawton-' + c.id] = new Chart(lawtonCanvas, {
           type: 'line',
@@ -2131,7 +2365,7 @@ function addYears(dateStr, years) {
               pointRadius: 3
             }]
           },
-          options: lineChartOptions('Lawton')
+          options: lineChartOptions('Lawton', 0, 8)
         });
       }
 
@@ -2146,7 +2380,7 @@ function addYears(dateStr, years) {
       var toolKeys = Object.keys(byTool);
       toolKeys.forEach(function (tool, idx) {
         var safe = String(tool).replace(/[^a-zA-Z0-9_-]/g, '_');
-        var canvas = document.getElementById('chart-cog-' + c.id + '-' + safe);
+        var canvas = document.getElementById('chart-cog-' + safeDomId(c.id) + '-' + safe);
         if (!canvas) return;
         var series = byTool[tool].slice().sort(function (a, b) {
           return a.date < b.date ? -1 : 1;
@@ -2161,25 +2395,24 @@ function addYears(dateStr, years) {
               label: tool,
               data: series.map(function (a) { return a.cognitiveScore; }),
               borderColor: color,
-              backgroundColor: color.replace(')', ',0.12)').replace('rgb', 'rgba').replace('#', ''),
-              // simpler fill
+              backgroundColor: color,
               tension: 0.25,
               fill: false,
               pointRadius: 3
             }]
           },
-          options: lineChartOptions(tool)
+          options: lineChartOptions(tool, 0, (scoreRangeFor(tool) || {}).max)
         });
-        // fix backgroundColor for hex
-        var ch = detailCharts['cog-' + c.id + '-' + safe];
-        if (ch) {
-          ch.data.datasets[0].backgroundColor = 'rgba(27,94,69,0.08)';
-          ch.update();
-        }
       });
     }
 
-    function lineChartOptions(title) {
+    function lineChartOptions(title, yMin, yMax) {
+      var y = {
+        ticks: { font: { size: 10 } },
+        grid: { color: 'rgba(0,0,0,0.06)' }
+      };
+      if (typeof yMin === 'number') y.min = yMin;
+      if (typeof yMax === 'number') y.suggestedMax = yMax;
       return {
         responsive: true,
         maintainAspectRatio: false,
@@ -2192,10 +2425,7 @@ function addYears(dateStr, years) {
             ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 0 },
             grid: { color: 'rgba(0,0,0,0.05)' }
           },
-          y: {
-            ticks: { font: { size: 10 } },
-            grid: { color: 'rgba(0,0,0,0.06)' }
-          }
+          y: y
         }
       };
     }
@@ -2206,7 +2436,7 @@ function addYears(dateStr, years) {
       openModal('刪除評估紀錄', '確定刪除此筆評估紀錄？不會還原 ICP Date。', async function () {
         c.assessmentHistory = (c.assessmentHistory || []).filter(function (a) { return a.id !== assessId; });
         c.updatedAt = new Date().toISOString();
-        await persist('刪除評估紀錄: ' + c.name);
+        await persist('更新 ICP 資料');
         expandedCaseId = caseId;
         refreshAll();
         toast('評估紀錄已刪除');
@@ -2256,22 +2486,46 @@ function addYears(dateStr, years) {
     function renderCharts() {
       var active = cases.filter(isActive);
       var total = active.length;
+      document.querySelectorAll('[data-chart-denominator]').forEach(function (el) {
+        el.textContent = '在籍個案 n=' + total;
+      });
       var cogCounts = { Normal: 0, MCI: 0, 'Major NCD': 0, Dementia: 0 };
+      var unknownCog = 0;
       var otCounts = { Yes: 0, No: 0 };
       var gerCounts = { Yes: 0, No: 0 };
       active.forEach(function (c) {
         if (cogCounts[c.cognitive] !== undefined) cogCounts[c.cognitive]++;
+        else unknownCog++;
         if (otCounts[c.otTraining] !== undefined) otCounts[c.otTraining]++;
         if (gerCounts[c.gerontech] !== undefined) gerCounts[c.gerontech]++;
       });
+      if (typeof Chart === 'undefined') {
+        // CDN blocked/offline: keep the numbers readable instead of blank cards.
+        var fallback = {
+          chartCognitive: Object.keys(cogCounts).map(function (k) { return k + ': ' + cogCounts[k]; }).join(' · ') + (unknownCog ? ' · 未分類: ' + unknownCog : ''),
+          chartOT: 'Yes: ' + otCounts.Yes + ' · No: ' + otCounts.No,
+          chartGerontech: 'Yes: ' + gerCounts.Yes + ' · No: ' + gerCounts.No
+        };
+        Object.keys(fallback).forEach(function (id) {
+          var canvas = document.getElementById(id);
+          if (canvas && canvas.parentElement) {
+            canvas.parentElement.innerHTML = '<div class="empty">' + escapeHtml(fallback[id]) + '<br><span style="font-size:0.72rem;">（圖表程式未能載入，顯示數字）</span></div>';
+          }
+        });
+        return;
+      }
       var opts = makePieOptions(total);
+      var cogLabels = Object.keys(cogCounts);
+      var cogData = Object.values(cogCounts);
+      var cogColors = COLORS.cognitive.slice();
+      if (unknownCog) { cogLabels.push('未分類'); cogData.push(unknownCog); cogColors.push('#805AD5'); }
 
       if (charts.cognitive) charts.cognitive.destroy();
       charts.cognitive = new Chart(document.getElementById('chartCognitive'), {
         type: 'pie',
         data: {
-          labels: Object.keys(cogCounts),
-          datasets: [{ data: Object.values(cogCounts), backgroundColor: COLORS.cognitive, borderWidth: 2, borderColor: '#fff' }]
+          labels: cogLabels,
+          datasets: [{ data: cogData, backgroundColor: cogColors, borderWidth: 2, borderColor: '#fff' }]
         },
         options: opts
       });
@@ -2310,7 +2564,7 @@ function addYears(dateStr, years) {
       var groups = {};
       var today = new Date();
       today.setHours(0, 0, 0, 0);
-      var currentYM = today.toISOString().slice(0, 7);
+      var currentYM = formatLocalISO(today).slice(0, 7);
 
       active.forEach(function (c) {
         var due = nextReviewDue(c.icpDate);
@@ -2331,6 +2585,24 @@ function addYears(dateStr, years) {
       });
 
       var keys = Object.keys(groups).sort();
+      var forecast = document.getElementById('reviewForecast');
+      if (forecast) {
+        var in30 = 0, in60 = 0, in90 = 0, overdueN = 0;
+        active.forEach(function (c) {
+          var d = daysUntilDue(c);
+          if (d === null) return;
+          if (d < 0) overdueN++;
+          else if (d <= 30) in30++;
+          else if (d <= 60) in60++;
+          else if (d <= 90) in90++;
+        });
+        forecast.innerHTML =
+          '<span class="summary-chip">已逾期 ' + overdueN + ' 人</span>' +
+          '<span class="summary-chip">未來 30 日到期 ' + in30 + ' 人</span>' +
+          '<span class="summary-chip">31–60 日 ' + in60 + ' 人</span>' +
+          '<span class="summary-chip">61–90 日 ' + in90 + ' 人</span>' +
+          '<span class="summary-chip">90 日內合計（不含逾期） ' + (in30 + in60 + in90) + ' 人</span>';
+      }
       var container = document.getElementById('reviewByMonth');
       var empty = document.getElementById('reviewByMonthEmpty');
 
@@ -2353,13 +2625,17 @@ function addYears(dateStr, years) {
           var dueClass = 'case-due';
           if (status === 'overdue') dueClass += ' overdue';
           else if (status === 'due') dueClass += ' due-soon';
+          var dd = daysUntilDue(c);
+          var dayText = dd === null ? '' : (dd < 0 ? '（逾期 ' + Math.abs(dd) + ' 日）' : '（尚餘 ' + dd + ' 日）');
           return '<li><span class="case-name" title="' + escapeHtml(c.name) + '">' +
-            escapeHtml(c.name) + '</span><span class="' + dueClass + '">' + formatDate(due) + '</span></li>';
+            escapeHtml(c.name) + '</span><span class="' + dueClass + '">' + formatDate(due) + dayText + '</span></li>';
         }).join('');
 
+        var maxMonth = Math.max.apply(null, keys.map(function (k) { return groups[k].cases.length; }).concat([1]));
+        var workloadPct = Math.round((g.cases.length / maxMonth) * 100);
         return '<div class="' + cardClass + '"><div class="month-title"><span>' +
           formatMonthLabel(ym) + '</span><span class="count">' + g.cases.length +
-          ' 人</span></div><ul class="month-cases">' + items + '</ul></div>';
+          ' 人</span></div><div class="workload-bar" title="相對最高月份工作量"><div class="workload-fill" style="width:' + workloadPct + '%"></div></div><ul class="month-cases">' + items + '</ul></div>';
       }).join('');
     }
 
@@ -2403,6 +2679,8 @@ function addYears(dateStr, years) {
         }
         if (!b.deviceId || !b.caseId || !wd || !b.startTime || !b.endTime) return null;
         if (['1','2','3','4','5','6'].indexOf(wd) === -1) return null;
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.endTime)) return null;
+        if (timeToMin(b.endTime) <= timeToMin(b.startTime)) return null;
         return {
           id: b.id || uid(),
           deviceId: b.deviceId,
@@ -2415,24 +2693,39 @@ function addYears(dateStr, years) {
       }).filter(Boolean);
     }
 
-    /** Overlap: same device, same weekday, intersecting times */
-    function findBookingConflict(deviceId, weekday, startTime, endTime, excludeId) {
+    /** Overlap: device capacity (quantity) + same case cannot be in two places. */
+    function findBookingConflict(deviceId, weekday, startTime, endTime, excludeId, caseId) {
       var s = timeToMin(startTime);
       var e = timeToMin(endTime);
       if (e <= s) return { error: '結束時間必須晚於開始時間' };
+      if (e - s > 12 * 60) return { error: '單次預約超過 12 小時，請檢查開始／結束時間' };
       var wd = String(weekday);
+      var device = devices.find(function (d) { return d.id === deviceId; });
+      if (!device) return { error: '找不到所選器材，請重新整理後再試' };
+      if (device.status === 'maintenance') return { error: '器材「' + device.name + '」現正維修／停用，不可預約' };
+      var capacity = Math.max(1, parseInt(device.quantity, 10) || 1);
+      var overlappingDevice = [];
       for (var i = 0; i < bookings.length; i++) {
         var b = bookings[i];
         if (excludeId && b.id === excludeId) continue;
-        if (b.deviceId !== deviceId || String(b.weekday) !== wd) continue;
+        if (String(b.weekday) !== wd) continue;
         var bs = timeToMin(b.startTime);
         var be = timeToMin(b.endTime);
-        if (s < be && e > bs) {
+        if (!(s < be && e > bs)) continue;
+        if (caseId && b.caseId === caseId) {
           return {
-            error: '與現有預約重疊：' + getCaseName(b.caseId) + ' ' + weekdayLabel(wd) + ' ' + b.startTime + '–' + b.endTime,
+            error: '個案同時段已有其他預約：' + getDeviceName(b.deviceId) + ' ' + weekdayLabel(wd) + ' ' + b.startTime + '–' + b.endTime,
             booking: b
           };
         }
+        if (b.deviceId === deviceId) overlappingDevice.push(b);
+      }
+      if (overlappingDevice.length >= capacity) {
+        var first = overlappingDevice[0];
+        return {
+          error: '器材數量不足（共 ' + capacity + ' 件，時段已滿）：' + getCaseName(first.caseId) + ' ' + weekdayLabel(wd) + ' ' + first.startTime + '–' + first.endTime,
+          booking: first
+        };
       }
       return null;
     }
@@ -2458,10 +2751,16 @@ function addYears(dateStr, years) {
         return a.name.localeCompare(b.name, 'zh-HK');
       });
       list.innerHTML = sorted.map(function (d) {
-        var useCount = bookings.filter(function (b) { return b.deviceId === d.id; }).length;
+        var rel = bookings.filter(function (b) { return b.deviceId === d.id; });
+        var hours = rel.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+        var distinctCases = {};
+        rel.forEach(function (b) { distinctCases[b.caseId] = true; });
+        var statusBadge = d.status === 'maintenance' ? ' <span class="badge badge-maintenance">維修／停用</span>' : '';
         return '<li data-id="' + escapeHtml(d.id) + '">' +
-          '<div class="gt-main"><div class="gt-name">' + escapeHtml(d.name) + '</div>' +
-          '<div class="gt-meta">' + (d.note ? escapeHtml(d.note) + ' · ' : '') + '預約 ' + useCount + ' 次</div></div>' +
+          '<div class="gt-main"><div class="gt-name">' + escapeHtml(d.name) + statusBadge + '</div>' +
+          '<div class="gt-meta">' + (d.note ? escapeHtml(d.note) + ' · ' : '') +
+          '數量 ' + (d.quantity || 1) + ' · 每週 ' + rel.length + ' 節 · ' + formatHours(hours) + ' 小時 · ' +
+          Object.keys(distinctCases).length + ' 位個案</div></div>' +
           '<div class="gt-actions">' +
           '<button type="button" class="btn-secondary btn-sm" data-act="edit-device" data-id="' + escapeHtml(d.id) + '">編輯</button> ' +
           '<button type="button" class="btn-danger btn-sm" data-act="del-device" data-id="' + escapeHtml(d.id) + '">刪除</button>' +
@@ -2475,7 +2774,8 @@ function addYears(dateStr, years) {
       var devOpts = devices.slice().sort(function (a, b) {
         return a.name.localeCompare(b.name, 'zh-HK');
       }).map(function (d) {
-        return '<option value="' + escapeHtml(d.id) + '">' + escapeHtml(d.name) + '</option>';
+        var suffix = d.status === 'maintenance' ? '（維修／停用）' : ('（數量 ' + (d.quantity || 1) + '）');
+        return '<option value="' + escapeHtml(d.id) + '"' + (d.status === 'maintenance' ? ' disabled' : '') + '>' + escapeHtml(d.name + suffix) + '</option>';
       });
       devSel.innerHTML = '<option value="">— 選擇器材 —</option>' + devOpts.join('');
       if (curDev) devSel.value = curDev;
@@ -2541,6 +2841,7 @@ function addYears(dateStr, years) {
       });
 
       if (count) count.textContent = rows.length ? rows.length + ' 筆' : '';
+      renderBookingSummary(rows);
       if (!rows.length) {
         list.innerHTML = '';
         empty.style.display = 'block';
@@ -2567,6 +2868,8 @@ function addYears(dateStr, years) {
       document.getElementById('deviceEditId').value = '';
       document.getElementById('deviceName').value = '';
       document.getElementById('deviceNote').value = '';
+      document.getElementById('deviceQuantity').value = '1';
+      document.getElementById('deviceStatus').value = 'available';
       document.getElementById('btnSaveDevice').textContent = '新增';
       document.getElementById('btnCancelDevice').style.display = 'none';
     }
@@ -2590,8 +2893,11 @@ function addYears(dateStr, years) {
     async function saveDevice() {
       var name = document.getElementById('deviceName').value.trim();
       var note = document.getElementById('deviceNote').value.trim();
+      var quantity = parseInt(document.getElementById('deviceQuantity').value, 10);
+      var status = document.getElementById('deviceStatus').value === 'maintenance' ? 'maintenance' : 'available';
       var editId = document.getElementById('deviceEditId').value;
       if (!name) { toast('請輸入器材名稱'); return; }
+      if (!isFinite(quantity) || quantity < 1 || quantity > 99) { toast('器材數量須為 1–99 的整數'); return; }
       // unique name (case-insensitive)
       var dup = devices.find(function (d) {
         return d.name.toLowerCase() === name.toLowerCase() && d.id !== editId;
@@ -2601,16 +2907,20 @@ function addYears(dateStr, years) {
       if (editId) {
         var idx = devices.findIndex(function (d) { return d.id === editId; });
         if (idx === -1) return;
-        devices[idx] = { id: editId, name: name, note: note };
-        await persist('更新器材: ' + name);
+        devices[idx] = { id: editId, name: name, note: note, quantity: quantity, status: status };
+        await persist('更新 ICP 資料');
         toast('器材已更新');
       } else {
-        devices.push({ id: uid(), name: name, note: note });
-        await persist('新增器材: ' + name);
+        devices.push({ id: uid(), name: name, note: note, quantity: quantity, status: status });
+        await persist('更新 ICP 資料');
         toast('器材已新增');
       }
       resetDeviceForm();
-      renderGerontech();
+      renderGerontech(); renderWeeklyTimetable(); renderInsights();
+      var relBookings = bookings.filter(function (b) { return b.deviceId === (editId || (devices[devices.length - 1] || {}).id); });
+      if (status === 'maintenance' && relBookings.length) {
+        toast('器材已更新；注意仍有 ' + relBookings.length + ' 筆預約使用維修／停用中的器材');
+      }
     }
 
     function editDevice(id) {
@@ -2619,6 +2929,8 @@ function addYears(dateStr, years) {
       document.getElementById('deviceEditId').value = d.id;
       document.getElementById('deviceName').value = d.name;
       document.getElementById('deviceNote').value = d.note || '';
+      document.getElementById('deviceQuantity').value = d.quantity || 1;
+      document.getElementById('deviceStatus').value = d.status || 'available';
       document.getElementById('btnSaveDevice').textContent = '更新';
       document.getElementById('btnCancelDevice').style.display = 'inline-block';
     }
@@ -2633,9 +2945,9 @@ function addYears(dateStr, years) {
       openModal('刪除器材', msg, async function () {
         devices = devices.filter(function (x) { return x.id !== id; });
         bookings = bookings.filter(function (b) { return b.deviceId !== id; });
-        await persist('刪除器材: ' + d.name);
+        await persist('更新器材資料');
         resetDeviceForm();
-        renderGerontech();
+        renderGerontech(); renderWeeklyTimetable(); renderInsights();
         toast('器材已刪除');
       }, true);
     }
@@ -2654,7 +2966,12 @@ function addYears(dateStr, years) {
         toast('請填寫器材、個案、星期與時段');
         return;
       }
-      var conflict = findBookingConflict(deviceId, weekday, startTime, endTime, editId || null);
+      var bookingCase = cases.find(function (c) { return c.id === caseId; });
+      if (!bookingCase || !isActive(bookingCase)) {
+        toast('所選個案不存在或已退會，請重新選擇在籍個案');
+        return;
+      }
+      var conflict = findBookingConflict(deviceId, weekday, startTime, endTime, editId || null, caseId);
       if (conflict) {
         conflictBox.textContent = '⚠ ' + conflict.error;
         conflictBox.classList.add('show');
@@ -2662,6 +2979,8 @@ function addYears(dateStr, years) {
         return;
       }
       conflictBox.classList.remove('show');
+      var gerontechChanged = bookingCase.gerontech !== 'Yes';
+      if (gerontechChanged) bookingCase.gerontech = 'Yes';
 
       if (editId) {
         var idx = bookings.findIndex(function (b) { return b.id === editId; });
@@ -2682,6 +3001,10 @@ function addYears(dateStr, years) {
       }
       resetBookingForm();
       renderGerontech();
+      renderWeeklyTimetable();
+      renderInsights();
+      renderTable();
+      renderCharts();
     }
 
     function editBooking(id) {
@@ -2755,7 +3078,7 @@ function addYears(dateStr, years) {
       }
       // Force Chart.js to reflow
       try {
-        if (charts.cognitive) charts.cognitive.resize();
+        if (typeof Chart !== 'undefined' && charts.cognitive) charts.cognitive.resize();
         if (charts.ot) charts.ot.resize();
         if (charts.gerontech) charts.gerontech.resize();
       } catch (e) {}
@@ -2773,7 +3096,7 @@ function addYears(dateStr, years) {
           boxes[j].style.height = '';
         }
         try {
-          if (charts.cognitive) charts.cognitive.resize();
+          if (typeof Chart !== 'undefined' && charts.cognitive) charts.cognitive.resize();
           if (charts.ot) charts.ot.resize();
           if (charts.gerontech) charts.gerontech.resize();
         } catch (e2) {}
@@ -2787,21 +3110,22 @@ function addYears(dateStr, years) {
 
 
     function exportCSV() {
-      var headers = ['姓名', '入會日期', 'ICP Date', '認知水平', 'OT Training', '使用Gerontech', '狀態', '退會年月'];
-      var rows = cases.map(function (c) {
-        return [c.name, c.admissionDate, c.icpDate, c.cognitive, c.otTraining, c.gerontech,
+      var headers = ['姓名', '入會日期', 'ICP Date', '下次覆核期限', '覆核狀態', '尚餘／逾期日數', '認知水平', 'OT Training', '使用Gerontech', '狀態', '退會年月'];
+      var statusText = { ok: '正常', due: '須覆核', overdue: '已過期', discharged: '已退會', unknown: 'ICP 日期有誤' };
+      var rows = cases.slice().sort(function (a, b) {
+        return (a.name || '').localeCompare(b.name || '', 'zh-HK');
+      }).map(function (c) {
+        var st = getReviewStatus(c);
+        var days = daysUntilDue(c);
+        return [c.name, c.admissionDate, c.icpDate, isActive(c) ? nextReviewDue(c.icpDate) : '',
+          statusText[st] || st, days === null ? '' : days, c.cognitive, c.otTraining, c.gerontech,
           isActive(c) ? '在籍' : '已退會', (c.dischargedMonth || (c.dischargedAt ? String(c.dischargedAt).slice(0, 7) : '')) || ''];
       });
       var csv = [headers].concat(rows).map(function (r) {
-        return r.map(function (cell) { return '"' + String(cell).replace(/"/g, '""') + '"'; }).join(',');
-      }).join('\n');
-      var blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = '個案資料_' + new Date().toISOString().slice(0, 10) + '.csv';
-      a.click();
-      URL.revokeObjectURL(a.href);
-      toast('已匯出 CSV');
+        return r.map(csvCell).join(',');
+      }).join('\r\n');
+      downloadText('\uFEFF' + csv, '個案資料_' + todayLocalISO() + '.csv', 'text/csv;charset=utf-8;');
+      toast('已匯出 CSV（評估歷史、器材及預約請用完整備份 JSON）');
     }
 
     function importCSV(e) {
@@ -2810,50 +3134,70 @@ function addYears(dateStr, years) {
       var reader = new FileReader();
       reader.onload = async function (ev) {
         try {
-          var text = ev.target.result.replace(/^\uFEFF/, '');
-          var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
-          if (lines.length < 2) { toast('CSV 內容不足'); return; }
-          function parseLine(line) {
-            var result = []; var cur = ''; var inQ = false;
-            for (var i = 0; i < line.length; i++) {
-              var ch = line[i];
-              if (ch === '"') {
-                if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
-                else inQ = !inQ;
-              } else if (ch === ',' && !inQ) { result.push(cur); cur = ''; }
-              else cur += ch;
+          var text = String(ev.target.result || '').replace(/^\uFEFF/, '');
+          var rows = parseCSV(text).filter(function (r) { return r.some(function (c) { return String(c).trim(); }); });
+          if (rows.length < 2) { toast('CSV 內容不足'); return; }
+          var header = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+          function col(names, fallback) {
+            for (var i = 0; i < names.length; i++) {
+              var idx = header.indexOf(names[i].toLowerCase());
+              if (idx !== -1) return idx;
             }
-            result.push(cur);
-            return result;
+            return fallback;
           }
-          var added = 0;
-          for (var i = 1; i < lines.length; i++) {
-            var cols = parseLine(lines[i]);
-            if (cols.length < 6) continue;
-            var name = cols[0].trim();
-            if (!name) continue;
-            var statusStr = (cols[6] || '').trim();
+          var ix = {
+            name: col(['姓名', 'name'], 0),
+            admission: col(['入會日期', 'admissiondate', 'admission date'], 1),
+            icp: col(['icp date', 'icpdate'], 2),
+            cognitive: col(['認知水平', 'cognitive', 'cognitive level'], 3),
+            ot: col(['ot training', 'ottraining'], 4),
+            ger: col(['使用gerontech', 'gerontech', '使用 gerontech'], 5),
+            status: col(['狀態', 'status'], 6),
+            discharged: col(['退會年月', 'dischargedmonth'], 7)
+          };
+          // New export format inserts due/status/days before cognitive; header mapping above handles it,
+          // but positional fallback for old files only applies when headers are unrecognised.
+          var added = 0, skipped = 0, activeAdded = 0;
+          var existingKeys = {};
+          cases.forEach(function (c) { existingKeys[(c.name || '').trim().toLowerCase() + '|' + (c.admissionDate || '')] = true; });
+          var validCog = ['Normal', 'MCI', 'Major NCD', 'Dementia'];
+          for (var i = 1; i < rows.length; i++) {
+            var cols = rows[i];
+            function val(idx) { return idx >= 0 && cols[idx] != null ? String(cols[idx]).trim() : ''; }
+            var name = val(ix.name);
+            var admissionDate = val(ix.admission);
+            var icpDate = val(ix.icp) || admissionDate;
+            if (!name || !isValidDateStr(admissionDate) || !isValidDateStr(icpDate)) { skipped++; continue; }
+            var key = name.toLowerCase() + '|' + admissionDate;
+            if (existingKeys[key]) { skipped++; continue; }
+            var statusStr = val(ix.status);
             var isDischarged = statusStr === '已離院' || statusStr === '已退會' || statusStr === 'discharged';
-            if (!isDischarged && cases.filter(isActive).length + added >= MAX_CASELOAD) break;
+            if (!isDischarged && cases.filter(isActive).length + activeAdded >= MAX_CASELOAD) { skipped++; continue; }
+            var cog = val(ix.cognitive);
+            var dMonth = val(ix.discharged).slice(0, 7);
             cases.push({
               id: uid(), name: name,
-              admissionDate: cols[1].trim(),
-              icpDate: cols[2].trim() || cols[1].trim(),
-              cognitive: cols[3].trim() || 'Normal',
-              otTraining: cols[4].trim() === 'Yes' ? 'Yes' : 'No',
-              gerontech: cols[5].trim() === 'Yes' ? 'Yes' : 'No',
+              admissionDate: admissionDate,
+              icpDate: icpDate,
+              cognitive: validCog.indexOf(cog) !== -1 ? cog : 'Normal',
+              otTraining: val(ix.ot) === 'Yes' ? 'Yes' : 'No',
+              gerontech: val(ix.ger) === 'Yes' ? 'Yes' : 'No',
               status: isDischarged ? 'discharged' : 'active',
-              dischargedMonth: isDischarged && cols[7] ? cols[7].trim().slice(0, 7) : null,
-              dischargedAt: isDischarged && cols[7] ? (cols[7].trim().length === 7 ? cols[7].trim() + '-01' : cols[7].trim()) : null,
+              dischargedMonth: isDischarged && /^\d{4}-\d{2}$/.test(dMonth) ? dMonth : null,
+              dischargedAt: isDischarged && /^\d{4}-\d{2}$/.test(dMonth) ? dMonth + '-01' : null,
+              assessmentHistory: [],
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             });
+            existingKeys[key] = true;
             added++;
+            if (!isDischarged) activeAdded++;
           }
-          await persist('匯入 CSV: ' + added + ' 筆');
+          if (added) await persist('匯入個案資料');
           refreshAll();
-          toast('已匯入 ' + added + ' 筆個案');
+          toast('CSV 匯入完成：新增 ' + added + ' 筆，略過 ' + skipped + ' 筆（重複／格式有誤／已達上限）');
         } catch (err) {
+          console.error(err);
           toast('匯入失敗，請檢查 CSV 格式');
         }
         e.target.value = '';
@@ -2881,6 +3225,9 @@ function addYears(dateStr, years) {
       setLetterFilter(btn.getAttribute('data-letter') || '');
     });
     document.getElementById('filterCognitive').addEventListener('change', function () { renderTable(); });
+    document.getElementById('filterOT').addEventListener('change', function () { renderTable(); });
+    document.getElementById('filterGerontech').addEventListener('change', function () { renderTable(); });
+    document.getElementById('sortCases').addEventListener('change', function () { renderTable(); });
     document.getElementById('searchName').addEventListener('input', function () { renderTable(); });
 
     // Case search combo
@@ -2911,15 +3258,384 @@ function addYears(dateStr, years) {
       if (cases.length) renderTable();
     });
 
-    // Watchdog: restore table if data exists but DOM emptied
-    setInterval(function () {
-      try {
-        var tbody = document.getElementById('caseTableBody');
-        if (cases.length > 0 && tbody && tbody.children.length === 0) {
-          renderTable();
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      closeModal();
+      closeReviewModal();
+      closeConfig();
+      closeCaseCombo();
+    });
+    ['modal', 'reviewModal', 'configModal'].forEach(function (id) {
+      var overlay = document.getElementById(id);
+      overlay.addEventListener('mousedown', function (e) {
+        if (e.target !== overlay) return;
+        if (id === 'modal') closeModal();
+        else if (id === 'reviewModal') closeReviewModal();
+        else closeConfig();
+      });
+    });
+    window.addEventListener('beforeunload', function (e) {
+      if (saving || pendingSync) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // ---------- Refined model: validation, insights, timetable, backup ----------
+    function scoreRangeFor(tool) {
+      var ranges = {
+        'HKMoCA-5min': { min: 0, max: 30 },
+        'HKMoCA-full': { min: 0, max: 30 },
+        'AMT': { min: 0, max: 10 },
+        'CDR': { min: 0, max: 3 }
+        // HKBC / custom tools: local protocol versions vary, so only non-negative is enforced.
+      };
+      return ranges[tool] || null;
+    }
+    function validateScores(tool, cogScore, mbi, lawton) {
+      var range = scoreRangeFor(tool);
+      if (cogScore !== null && cogScore !== undefined) {
+        if (!isFinite(cogScore) || cogScore < 0) return '認知分數不可為負數';
+        if (range && (cogScore < range.min || cogScore > range.max)) {
+          return tool + ' 分數應在 ' + range.min + '–' + range.max + ' 之間，請檢查';
         }
-      } catch (e) {}
-    }, 1500);
+        if (tool === 'CDR' && Math.round(cogScore * 2) !== cogScore * 2) return 'CDR 分數應以 0.5 為單位';
+      }
+      if (mbi !== null && mbi !== undefined && (!isFinite(mbi) || mbi < 0 || mbi > 100)) return 'MBI 分數應在 0–100 之間';
+      if (lawton !== null && lawton !== undefined && (!isFinite(lawton) || lawton < 0 || lawton > 8)) return 'Lawton 分數應在 0–8 之間（如中心使用其他版本，請先修訂上限）';
+      return '';
+    }
+    function safeDomId(id) {
+      return String(id == null ? '' : id).replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+    function csvCell(cell) {
+      var v = cell === null || cell === undefined ? '' : String(cell);
+      // Spreadsheet formula-injection guard for names/notes beginning with = + - @
+      if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+      return '"' + v.replace(/"/g, '""') + '"';
+    }
+    function parseCSV(text) {
+      var rows = [], row = [], cur = '', inQ = false;
+      for (var i = 0; i < text.length; i++) {
+        var ch = text[i];
+        if (inQ) {
+          if (ch === '"') {
+            if (text[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = false;
+          } else cur += ch;
+        } else if (ch === '"') inQ = true;
+        else if (ch === ',') { row.push(cur); cur = ''; }
+        else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+        else if (ch !== '\r') cur += ch;
+      }
+      if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+      return rows;
+    }
+    function downloadText(text, filename, type) {
+      var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8;' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }
+    function bookingDurationHours(b) {
+      return Math.max(0, timeToMin(b.endTime) - timeToMin(b.startTime)) / 60;
+    }
+    function formatHours(h) {
+      return (Math.round(h * 10) / 10).toString().replace(/\.0$/, '');
+    }
+    function median(nums) {
+      if (!nums.length) return null;
+      var a = nums.slice().sort(function (x, y) { return x - y; });
+      var mid = Math.floor(a.length / 2);
+      return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+    }
+    function clearCaseFilters() {
+      document.getElementById('filterCognitive').value = '';
+      document.getElementById('filterOT').value = '';
+      document.getElementById('filterGerontech').value = '';
+      document.getElementById('sortCases').value = 'default';
+      document.getElementById('searchName').value = '';
+      currentLetterFilter = '';
+      buildAlphaFilters();
+      setStatusFilter('all');
+    }
+
+    function dataQualityIssues() {
+      var issues = [];
+      var active = cases.filter(isActive);
+      var today = todayLocalISO();
+      var caseById = {}, deviceById = {};
+      cases.forEach(function (c) { caseById[c.id] = c; });
+      devices.forEach(function (d) { deviceById[d.id] = d; });
+
+      if (active.length > MAX_CASELOAD) issues.push('在籍個案 ' + active.length + ' 人，超過最高服務量 ' + MAX_CASELOAD + ' 人');
+
+      var invalidDates = cases.filter(function (c) {
+        return !isValidDateStr(c.admissionDate) || !isValidDateStr(c.icpDate);
+      });
+      if (invalidDates.length) issues.push(invalidDates.length + ' 筆個案入會／ICP 日期缺失或格式有誤（不會正確計算覆核期限）');
+
+      var futureDates = cases.filter(function (c) {
+        return (isValidDateStr(c.admissionDate) && c.admissionDate > today) ||
+               (isValidDateStr(c.icpDate) && c.icpDate > today);
+      });
+      if (futureDates.length) issues.push(futureDates.length + ' 筆個案有未來日期，可能令覆核期限被推遲');
+
+      var icpBeforeAdmission = cases.filter(function (c) {
+        return isValidDateStr(c.admissionDate) && isValidDateStr(c.icpDate) && c.icpDate < c.admissionDate;
+      });
+      if (icpBeforeAdmission.length) issues.push(icpBeforeAdmission.length + ' 筆個案 ICP Date 早於入會日期，請確認是否入會前評估');
+
+      var nameCounts = {};
+      active.forEach(function (c) {
+        var k = (c.name || '').trim().toLowerCase();
+        if (k) nameCounts[k] = (nameCounts[k] || 0) + 1;
+      });
+      var dupNames = Object.keys(nameCounts).filter(function (k) { return nameCounts[k] > 1; });
+      if (dupNames.length) issues.push(dupNames.length + ' 個姓名在在籍名單重複出現，請確認是同名個案還是重複建立');
+
+      var validCog = ['Normal', 'MCI', 'Major NCD', 'Dementia'];
+      var unknownCog = active.filter(function (c) { return validCog.indexOf(c.cognitive) === -1; });
+      if (unknownCog.length) issues.push(unknownCog.length + ' 位在籍個案認知水平未分類，統計圖會列作「未分類」');
+
+      var noHistory = active.filter(function (c) { return !(c.assessmentHistory && c.assessmentHistory.length); });
+      if (noHistory.length) issues.push(noHistory.length + ' 位在籍個案未有評估歷史紀錄（趨勢圖及完成覆核統計不會包括其基線分數）');
+
+      var mismatch = 0, badScores = 0, futureAssess = 0;
+      cases.forEach(function (c) {
+        var hist = normalizeAssessments(c.assessmentHistory || []);
+        if (hist.length && isValidDateStr(c.icpDate) && hist[hist.length - 1].date > c.icpDate) mismatch++;
+        hist.forEach(function (a) {
+          if (validateScores(a.cognitiveTool, a.cognitiveScore, a.mbiScore, a.lawtonScore)) badScores++;
+          if (isValidDateStr(a.date) && a.date > today) futureAssess++;
+        });
+      });
+      if (mismatch) issues.push(mismatch + ' 筆個案最新評估日期晚於 ICP Date，覆核期限可能未有更新');
+      if (badScores) issues.push(badScores + ' 筆評估分數超出常用量表範圍，請核對');
+      if (futureAssess) issues.push(futureAssess + ' 筆評估紀錄日期在未來');
+      var afterDischarge = 0;
+      cases.forEach(function (c) {
+        if (c.status !== 'discharged') return;
+        var dm = String(c.dischargedMonth || String(c.dischargedAt || '').slice(0, 7));
+        if (!/^\d{4}-\d{2}$/.test(dm)) return;
+        (c.assessmentHistory || []).forEach(function (a) {
+          if (String(a.date || '').slice(0, 7) > dm) afterDischarge++;
+        });
+      });
+      if (afterDischarge) issues.push(afterDischarge + ' 筆評估紀錄日期在退會年月之後，請核對');
+
+      var dischargedNoMonth = cases.filter(function (c) {
+        return c.status === 'discharged' && !(c.dischargedMonth || c.dischargedAt);
+      });
+      if (dischargedNoMonth.length) issues.push(dischargedNoMonth.length + ' 筆退會個案未填退會年月，退會統計會不完整');
+
+      var orphanBookings = bookings.filter(function (b) { return !caseById[b.caseId] || !deviceById[b.deviceId]; });
+      if (orphanBookings.length) issues.push(orphanBookings.length + ' 筆預約的個案／器材已不存在，仍可能佔用時段');
+      var dischargedBookings = bookings.filter(function (b) {
+        return caseById[b.caseId] && !isActive(caseById[b.caseId]);
+      });
+      if (dischargedBookings.length) issues.push(dischargedBookings.length + ' 筆預約屬於已退會個案，應取消以釋放器材');
+      var maintenanceBookings = bookings.filter(function (b) {
+        return deviceById[b.deviceId] && deviceById[b.deviceId].status === 'maintenance';
+      });
+      if (maintenanceBookings.length) issues.push(maintenanceBookings.length + ' 筆預約使用維修／停用中的器材');
+
+      var bookedCaseIds = {};
+      bookings.forEach(function (b) { bookedCaseIds[b.caseId] = true; });
+      var gerYesNoBooking = active.filter(function (c) { return c.gerontech === 'Yes' && !bookedCaseIds[c.id]; });
+      var gerNoWithBooking = active.filter(function (c) { return c.gerontech !== 'Yes' && bookedCaseIds[c.id]; });
+      if (gerYesNoBooking.length) issues.push(gerYesNoBooking.length + ' 位個案標示使用 Gerontech 但未有固定預約（可能為非固定使用）');
+      if (gerNoWithBooking.length) issues.push(gerNoWithBooking.length + ' 位個案有器材預約但 Gerontech 標示為 No');
+
+      // Over-capacity / double-booked checks on existing (possibly imported) bookings.
+      var overCapacity = 0, doubleBooked = 0;
+      bookings.forEach(function (b, idx) {
+        var overlaps = bookings.filter(function (o, j) {
+          return j !== idx && String(o.weekday) === String(b.weekday) &&
+            timeToMin(b.startTime) < timeToMin(o.endTime) && timeToMin(b.endTime) > timeToMin(o.startTime);
+        });
+        var dev = deviceById[b.deviceId];
+        var cap = dev ? Math.max(1, parseInt(dev.quantity, 10) || 1) : 1;
+        if (overlaps.filter(function (o) { return o.deviceId === b.deviceId; }).length >= cap) overCapacity++;
+        if (overlaps.some(function (o) { return o.caseId === b.caseId; })) doubleBooked++;
+      });
+      if (overCapacity) issues.push('有預約時段超過器材數量上限，請檢查每週時間表');
+      if (doubleBooked) issues.push('有個案在同一時段被安排使用多於一件器材，請檢查');
+
+      return issues;
+    }
+
+    function renderInsights() {
+      var grid = document.getElementById('insightGrid');
+      var dq = document.getElementById('dataQualityBox');
+      if (!grid || !dq) return;
+      var active = cases.filter(isActive);
+      var today = todayLocal();
+      var due30 = 0, overdueDays = [];
+      active.forEach(function (c) {
+        var d = daysUntilDue(c);
+        if (d === null) return;
+        if (d >= 0 && d <= 30) due30++;
+        if (d < 0) overdueDays.push(Math.abs(d));
+      });
+      var since = new Date(today.getTime() - 29 * 86400000);
+      var sinceISO = formatLocalISO(since);
+      var todayISO = formatLocalISO(today);
+      var recentReviews = 0, recentCases = {};
+      cases.forEach(function (c) {
+        (c.assessmentHistory || []).forEach(function (a) {
+          if (a.date >= sinceISO && a.date <= todayISO) { recentReviews++; recentCases[c.id] = true; }
+        });
+      });
+      var thisMonth = todayISO.slice(0, 7);
+      var admissions = cases.filter(function (c) { return String(c.admissionDate || '').slice(0, 7) === thisMonth; }).length;
+      var discharges = cases.filter(function (c) {
+        return c.status === 'discharged' &&
+          String(c.dischargedMonth || String(c.dischargedAt || '').slice(0, 7)) === thisMonth;
+      }).length;
+      var bookedHours = bookings.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+      var bookedCases = {};
+      bookings.forEach(function (b) { bookedCases[b.caseId] = true; });
+      var occupancy = MAX_CASELOAD ? Math.round((active.length / MAX_CASELOAD) * 100) : 0;
+      var med = median(overdueDays);
+
+      var cards = [
+        { num: active.length + ' / ' + MAX_CASELOAD, label: '在籍個案 · 使用率 ' + occupancy + '%', cls: occupancy >= 100 ? 'danger' : occupancy >= 85 ? 'warn' : '' },
+        { num: due30, label: '未來 30 日內到期覆核（人）', cls: due30 ? 'warn' : '' },
+        { num: overdueDays.length, label: '已逾期' + (med !== null ? ' · 中位逾期 ' + med + ' 日 · 最長 ' + Math.max.apply(null, overdueDays) + ' 日' : ''), cls: overdueDays.length ? 'danger' : '' },
+        { num: recentReviews, label: '過去 30 日評估紀錄（' + Object.keys(recentCases).length + ' 位個案）', cls: '' },
+        { num: admissions + ' / ' + discharges, label: '本月入會 / 退會（人）', cls: '' },
+        { num: formatHours(bookedHours) + ' 小時', label: '每週器材預約 · ' + bookings.length + ' 節 · ' + Object.keys(bookedCases).length + ' 位個案', cls: '' }
+      ];
+      grid.innerHTML = cards.map(function (card) {
+        return '<div class="insight ' + card.cls + '"><div class="num">' + escapeHtml(card.num) +
+          '</div><div class="label">' + escapeHtml(card.label) + '</div></div>';
+      }).join('');
+
+      var issues = dataQualityIssues();
+      if (!issues.length) {
+        dq.className = 'dq-box ok';
+        dq.textContent = '✓ 資料完整性檢查：未發現明顯問題。';
+      } else {
+        dq.className = 'dq-box warn';
+        dq.innerHTML = '<strong>資料完整性檢查（' + issues.length + ' 項需留意）</strong><ul>' +
+          issues.map(function (i) { return '<li>' + escapeHtml(i) + '</li>'; }).join('') + '</ul>';
+      }
+    }
+
+    function renderBookingSummary(rows) {
+      var box = document.getElementById('bookingSummary');
+      if (!box) return;
+      var hours = rows.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+      var caseIds = {}, deviceIds = {};
+      rows.forEach(function (b) { caseIds[b.caseId] = true; deviceIds[b.deviceId] = true; });
+      var jsDay = new Date().getDay();
+      var todayRows = bookings.filter(function (b) { return Number(b.weekday) === jsDay; });
+      var todayHours = todayRows.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+      box.innerHTML =
+        '<span class="summary-chip">顯示 ' + rows.length + ' 節</span>' +
+        '<span class="summary-chip">' + formatHours(hours) + ' 小時／週</span>' +
+        '<span class="summary-chip">' + Object.keys(caseIds).length + ' 位個案</span>' +
+        '<span class="summary-chip">' + Object.keys(deviceIds).length + ' 件器材</span>' +
+        (jsDay >= 1 && jsDay <= 6
+          ? '<span class="summary-chip today">今日（' + weekdayLabel(jsDay) + '）' + todayRows.length + ' 節 · ' + formatHours(todayHours) + ' 小時</span>'
+          : '<span class="summary-chip today">今日星期日（時間表為星期一至六）</span>');
+    }
+
+    function renderWeeklyTimetable() {
+      var box = document.getElementById('weeklyTimetable');
+      if (!box) return;
+      var jsDay = new Date().getDay();
+      var html = '';
+      for (var wd = 1; wd <= 6; wd++) {
+        var rows = bookings.filter(function (b) { return Number(b.weekday) === wd; })
+          .sort(function (a, b) {
+            if (a.startTime !== b.startTime) return a.startTime < b.startTime ? -1 : 1;
+            return getDeviceName(a.deviceId).localeCompare(getDeviceName(b.deviceId), 'zh-HK');
+          });
+        var hours = rows.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+        html += '<div class="tt-day' + (wd === jsDay ? ' today' : '') + '"><h4><span>' + weekdayLabel(wd) +
+          (wd === jsDay ? '（今日）' : '') + '</span><span>' + rows.length + ' 節 · ' + formatHours(hours) + 'h</span></h4>';
+        if (!rows.length) html += '<div class="tt-empty">無預約</div>';
+        rows.forEach(function (b) {
+          html += '<div class="tt-item"><span class="tt-time">' + escapeHtml(b.startTime) + '–' + escapeHtml(b.endTime) + '</span><br>' +
+            '<strong>' + escapeHtml(getDeviceName(b.deviceId)) + '</strong> · ' + escapeHtml(getCaseName(b.caseId)) +
+            (b.note ? '<br><span style="color:var(--muted);">' + escapeHtml(b.note) + '</span>' : '') + '</div>';
+        });
+        html += '</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    function renderPrintSummary() {
+      var el = document.getElementById('printSummary');
+      if (!el) return;
+      var active = cases.filter(isActive);
+      var due = active.filter(function (c) { return getReviewStatus(c) === 'due'; }).length;
+      var overdue = active.filter(function (c) { return getReviewStatus(c) === 'overdue'; }).length;
+      var hours = bookings.reduce(function (sum, b) { return sum + bookingDurationHours(b); }, 0);
+      el.textContent = '列印日期：' + formatDate(todayLocalISO()) +
+        ' · 在籍 ' + active.length + '/' + MAX_CASELOAD +
+        ' · 一個月內須覆核 ' + due + ' 人 · 已逾期 ' + overdue + ' 人' +
+        ' · 每週器材預約 ' + bookings.length + ' 節（' + formatHours(hours) + ' 小時）' +
+        ' · 機密文件，請按機構政策保管及銷毀';
+    }
+
+    function exportBookingsCSV() {
+      var headers = ['星期', '開始', '結束', '時數', '器材', '器材數量', '器材狀態', '個案', '備註'];
+      var rows = bookings.slice().sort(function (a, b) {
+        if (Number(a.weekday) !== Number(b.weekday)) return Number(a.weekday) - Number(b.weekday);
+        if (a.startTime !== b.startTime) return a.startTime < b.startTime ? -1 : 1;
+        return getDeviceName(a.deviceId).localeCompare(getDeviceName(b.deviceId), 'zh-HK');
+      }).map(function (b) {
+        var d = devices.find(function (x) { return x.id === b.deviceId; });
+        return [weekdayLabel(b.weekday), b.startTime, b.endTime, formatHours(bookingDurationHours(b)),
+          getDeviceName(b.deviceId), d ? (d.quantity || 1) : '', d && d.status === 'maintenance' ? '維修／停用' : '可用',
+          getCaseName(b.caseId), b.note || ''];
+      });
+      var csv = [headers].concat(rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+      downloadText('\uFEFF' + csv, '每週器材預約_' + todayLocalISO() + '.csv', 'text/csv;charset=utf-8;');
+      toast('已匯出每週器材預約 CSV');
+    }
+
+    function exportJSONBackup() {
+      var doc = buildDocument();
+      doc.exportedAt = new Date().toISOString();
+      downloadText(JSON.stringify(doc, null, 2), 'ICP完整備份_' + todayLocalISO() + '.json', 'application/json;charset=utf-8;');
+      toast('已匯出完整備份 JSON（不含 Token；檔案含敏感個案資料，請妥善保管）');
+    }
+
+    function importJSONBackup(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          var parsed = JSON.parse(String(ev.target.result || ''));
+          var doc = Array.isArray(parsed) ? { cases: parsed, devices: [], bookings: [] } : parsed;
+          if (!doc || !Array.isArray(doc.cases)) throw new Error('missing cases');
+          var msg = '還原 JSON 會取代目前全部資料（個案 ' + doc.cases.length + ' 筆、器材 ' +
+            (Array.isArray(doc.devices) ? doc.devices.length : 0) + ' 件、預約 ' +
+            (Array.isArray(doc.bookings) ? doc.bookings.length : 0) + ' 筆）。建議先匯出目前完整備份。確定還原？';
+          openModal('還原完整備份', msg, async function () {
+            applyDocument(doc);
+            expandedCaseId = null;
+            await persist('還原 ICP 資料備份');
+            refreshAll();
+            toast('已還原完整備份');
+          }, true);
+        } catch (err) {
+          console.error(err);
+          toast('JSON 還原失敗：檔案格式不正確');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
 
     (async function init() {
       currentStatusFilter = 'all';
@@ -2927,10 +3643,6 @@ function addYears(dateStr, years) {
       buildAlphaFilters();
 
       clearCaseSearchBox();
-      // Clear again shortly after load (some browsers autofill late)
-      setTimeout(clearCaseSearchBox, 100);
-      setTimeout(function () { clearCaseSearchBox(); renderTable(); }, 500);
-      setTimeout(function () { clearCaseSearchBox(); renderTable(); }, 1500);
       loadLocal();
       refreshAll();
       setStatusFilter('all');
