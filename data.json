@@ -1766,16 +1766,28 @@
       "id": "mtgzu4fanaolid",
       "name": "L美玉",
       "admissionDate": "2025-01-23",
-      "icpDate": "2025-12-27",
+      "icpDate": "2026-12-16",
       "cognitive": "Normal",
       "otTraining": "No",
       "gerontech": "No",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mxpwj2uoe1cswu",
+          "date": "2026-12-16",
+          "previousIcpDate": "2025-12-27",
+          "icpDate": "2026-12-16",
+          "cognitiveTool": "AMT",
+          "cognitiveScore": 10,
+          "mbiScore": 98,
+          "lawtonScore": null,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:45:48.646Z",
-      "updatedAt": "2026-08-31T08:45:48.646Z"
+      "updatedAt": "2026-12-16T09:01:59.472Z"
     },
     {
       "id": "mtgzv0xi3sq80n",
