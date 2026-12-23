@@ -1981,16 +1981,28 @@
       "id": "mth0636bwg7dzk",
       "name": "C素興",
       "admissionDate": "2026-01-08",
-      "icpDate": "2026-01-08",
+      "icpDate": "2026-12-17",
       "cognitive": "MCI",
       "otTraining": "Yes",
       "gerontech": "No",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mxzoacyuvc8ucd",
+          "date": "2026-12-17",
+          "previousIcpDate": "2026-01-08",
+          "icpDate": "2026-12-17",
+          "cognitiveTool": "HKMoCA-5min",
+          "cognitiveScore": 11,
+          "mbiScore": 69,
+          "lawtonScore": null,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:55:06.899Z",
-      "updatedAt": "2026-08-31T08:55:06.899Z"
+      "updatedAt": "2026-12-23T05:08:57.511Z"
     },
     {
       "id": "mth06saed7n4o8",
