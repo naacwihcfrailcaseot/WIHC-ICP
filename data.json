@@ -2008,16 +2008,28 @@
       "id": "mth06saed7n4o8",
       "name": "T潤清",
       "admissionDate": "2026-01-10",
-      "icpDate": "2026-01-10",
+      "icpDate": "2026-12-21",
       "cognitive": "MCI",
       "otTraining": "Yes",
       "gerontech": "No",
       "status": "active",
       "dischargedAt": null,
       "dischargedMonth": null,
-      "assessmentHistory": [],
+      "assessmentHistory": [
+        {
+          "id": "mxzpl3gv2s3n0c",
+          "date": "2026-12-21",
+          "previousIcpDate": "2026-01-10",
+          "icpDate": "2026-12-21",
+          "cognitiveTool": "HKMoCA-full",
+          "cognitiveScore": 14,
+          "mbiScore": 91,
+          "lawtonScore": null,
+          "notes": ""
+        }
+      ],
       "createdAt": "2026-08-31T08:55:39.446Z",
-      "updatedAt": "2026-08-31T08:55:39.446Z"
+      "updatedAt": "2026-12-23T05:45:18.031Z"
     },
     {
       "id": "mth07a4hj9hzu7",
